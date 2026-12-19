@@ -123,3 +123,21 @@ def test_heart_rate_packet_does_not_give_impedance():
     ]
     _, states = run(steps)
     assert states[-1].heart_rate == 70 and states[-1].impedance is None
+
+
+def test_devices_do_not_share_callbacks_or_state():
+    """_callbacks and _state were class attributes: shared by all instances."""
+    async def _run():
+        a = EufyLifeBLEDevice(model="eufy T9130")
+        b = EufyLifeBLEDevice(model="eufy T9130")
+        seen_a, seen_b = [], []
+        a.register_callback(seen_a.append)
+        b.register_callback(seen_b.append)
+        for manufacturer_data in ({0x1111: STALE}, {0x1111: packet(0x05, kg=70.0, counter=2)}):
+            a.update_state_from_advertisement_data(adv(manufacturer_data))
+        return a, b, seen_a, seen_b
+
+    a, b, seen_a, seen_b = asyncio.run(_run())
+    assert [s.final_weight_kg for s in seen_a] == [70.0]
+    assert seen_b == []
+    assert b.state.weight_kg is None
